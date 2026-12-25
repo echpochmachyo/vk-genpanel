@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { createHash } from 'node:crypto';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { db, initSchema } from '../src/db.js';
@@ -17,6 +18,50 @@ beforeEach(() => {
   db.exec('DELETE FROM communities');
 });
 afterAll(() => db.close());
+
+it('обменивает код VK ID один раз и хранит проверенный ключ только в зашифрованном виде', async () => {
+  const server = createApp().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Сервер недоступен');
+  const client = fetch;
+  const base = 'http://127.0.0.1:' + address.port + '/api/communities';
+  const start = async () => (await client(base + '/vk-id/start', { method: 'POST' })).json();
+  const save = (session: object) => client(base, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: 'example_club', token: { ...session, code: 'example', deviceId: 'device' } }),
+  });
+  try {
+    const session = await start();
+    const params = new URL(session.url).searchParams;
+    const vk = vi.fn(async (url: string, init: RequestInit) => {
+      if (url === 'https://id.vk.com/oauth2/auth') {
+        const body = init.body as URLSearchParams;
+        expect(body.get('redirect_uri')).toBe(params.get('redirect_uri'));
+        expect(createHash('sha256').update(body.get('code_verifier')!).digest('base64url')).toBe(params.get('code_challenge'));
+        return Response.json({ state: session.state, access_token: 'test-vkid-1234' });
+      }
+      expect(new Headers(init.headers).get('Authorization')).toBe('Bearer test-vkid-1234');
+      return Response.json({ response: url.endsWith('/groups.getById')
+        ? { groups: [{ id: 77, screen_name: 'example_club', admin_level: 3 }] }
+        : { upload_url: 'https://upload.example/photo' } });
+    });
+    vi.stubGlobal('fetch', vk);
+    expect((await save({ ...await start(), state: session.state })).status).toBe(400);
+    expect(vk).not.toHaveBeenCalled();
+    const response = await save(session);
+    expect(response.status).toBe(201);
+    const data = await response.json();
+    expect(JSON.stringify(data)).not.toContain('test-vkid-1234');
+    const stored = getRawCommunity(data.community.id)!;
+    expect(decryptSecret(stored.tokenEncrypted, 'test-secret')).toBe('test-vkid-1234');
+    expect((await save(session)).status).toBe(400);
+    expect(vk).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.unstubAllGlobals();
+    server.close();
+  }
+});
 
 it('создаёт локальные паблики без VK и позволяет подключить токен позже с сохранением настроек', async () => {
   const server = createApp().listen(0, '127.0.0.1');

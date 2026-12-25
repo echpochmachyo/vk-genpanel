@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ChevronDown, Eye, EyeOff, KeyRound, ShieldCheck, UserPlus } from 'lucide-react';
 import { api, errorMessage } from '../api';
+import { loginVkId } from '../vkId';
 import type { Community } from '../types';
 import { Modal } from './Modal';
 import { Callout, Spinner, Toggle } from './ui';
@@ -22,8 +23,7 @@ export function CommunityAccessModal({ existing, onClose, onSaved }: CommunityAc
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function save(useVkId = false) {
     if (loading) return;
     setError(null);
     if (!withToken && !name.trim() && !query.trim()) {
@@ -34,15 +34,16 @@ export function CommunityAccessModal({ existing, onClose, onSaved }: CommunityAc
       setError('Укажите ID, короткое имя или ссылку на сообщество.');
       return;
     }
-    if (withToken && !token.trim()) {
+    if (withToken && !useVkId && !token.trim()) {
       setError('Вставьте пользовательский токен VK.');
       return;
     }
     setLoading(true);
     try {
+      const key = useVkId ? await loginVkId() : token.trim();
       const { community } = existing
-        ? await api.updateCommunityToken(existing.id, token.trim(), needsQuery ? query.trim() : undefined)
-        : await api.createCommunity({ query: query.trim(), token: withToken ? token.trim() : undefined, name: withToken ? undefined : name.trim() });
+        ? await api.updateCommunityToken(existing.id, key, needsQuery ? query.trim() : undefined)
+        : await api.createCommunity({ query: query.trim(), token: withToken ? key : undefined, name: withToken ? undefined : name.trim() });
       onSaved(community);
     } catch (err) {
       setError(errorMessage(err));
@@ -70,7 +71,7 @@ export function CommunityAccessModal({ existing, onClose, onSaved }: CommunityAc
         </>
       }
     >
-      <form id="add-community-form" className="form-stack" onSubmit={handleSubmit}>
+      <form id="add-community-form" className="form-stack" onSubmit={(event: FormEvent) => { event.preventDefault(); void save(); }}>
         {!existing && (
           <div className="field__label-row">
             <span className="field__label">Автопубликация через VK API</span>
@@ -112,6 +113,12 @@ export function CommunityAccessModal({ existing, onClose, onSaved }: CommunityAc
 
         {withToken && (
           <>
+            <div className="field">
+              <button type="button" className="btn btn--primary" disabled={loading} onClick={() => void save(true)}>
+                Войти через VK ID и подключить паблик
+              </button>
+              <span className="field__hint">После входа панель проверит доступ к паблику и сохранит ключ. Можно также ввести токен вручную.</span>
+            </div>
             <div className="field">
               <label className="field__label" htmlFor="community-token">
                 {existing ? 'Новый пользовательский токен VK' : 'Пользовательский токен VK'}

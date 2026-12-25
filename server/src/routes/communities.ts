@@ -9,6 +9,7 @@ import { colorFromString, newId, normalizeCommunityQuery } from '../lib/text.js'
 import { cancelJobsForCommunity } from '../services/imageJobs.js';
 import { MAX_SYSTEM_PROMPT_LENGTH } from '../services/settings.js';
 import { verifyVkCommunity } from '../services/vk.js';
+import { exchangeVkId, startVkId, vkIdProof } from '../services/vkId.js';
 import {
   createCommunity,
   deleteCommunity,
@@ -30,13 +31,18 @@ communitiesRouter.get('/', (_req, res) => {
   res.json({ communities: listCommunities() });
 });
 
+communitiesRouter.post('/vk-id/start', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(startVkId());
+});
+
+const credential = z.union([z.string().trim().min(1, 'Укажите пользовательский токен VK.').max(2000), vkIdProof]);
 const tokenSchema = z.object({
-  token: z.string().trim().min(1, 'Укажите пользовательский токен VK.').max(2000),
+  token: credential,
   query: z.string().trim().max(300).optional(),
 });
 
 const createSchema = tokenSchema.extend({
-  token: z.string().trim().max(2000).optional(),
+  token: credential.or(z.literal('')).optional(),
   name: z.string().trim().max(150).optional(),
 });
 
@@ -55,7 +61,7 @@ communitiesRouter.post(
       }
     }
 
-    const token = body.token;
+    const token = typeof body.token === 'object' ? await exchangeVkId(body.token) : body.token;
     if (!token) {
       const screenName = numericGroupId ? '' : normalizedQuery;
       if (screenName && listCommunities().some((item) => item.screenName.toLowerCase() === screenName.toLowerCase())) {
@@ -103,9 +109,10 @@ communitiesRouter.put(
     const existing = getCommunity(id);
     if (!existing) throw new AppError(404, 'COMMUNITY_NOT_FOUND', 'Сообщество не найдено.');
     if (existing.isDemo) throw new AppError(400, 'DEMO_COMMUNITY', 'Демо-паблик не использует ключ VK.');
-    const { token, query } = parseBody(tokenSchema, req);
+    const { token: key, query } = parseBody(tokenSchema, req);
     const target = existing.vkGroupId > 0 ? String(existing.vkGroupId) : normalizeCommunityQuery(query || existing.screenName).query;
     if (!target) throw new AppError(400, 'VALIDATION_ERROR', 'Укажите адрес паблика VK.');
+    const token = typeof key === 'string' ? key : await exchangeVkId(key);
     const info = await verifyVkCommunity(token, target, { checkPublishing: true });
     if (existing.vkGroupId > 0 && info.id !== existing.vkGroupId) {
       throw new AppError(400, 'VK_TOKEN_MISMATCH', 'VK вернул другой ID сообщества. Проверьте выбранный паблик.');

@@ -11,6 +11,7 @@ import type {
   PublicSettings,
   Workflow,
 } from './types';
+import type { VkProof } from './vkId';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -102,11 +103,12 @@ export const api = {
     request<{ settings: PublicSettings; community: Community }>('/demo/start', { method: 'POST' }),
 
   listCommunities: () => request<{ communities: Community[] }>('/communities'),
-  createCommunity: (payload: { query?: string; token?: string; name?: string }) =>
+  startVkId: () => request<{ ticket: string; state: string; url: string }>('/communities/vk-id/start', { method: 'POST' }),
+  createCommunity: (payload: { query?: string; token?: string | VkProof; name?: string }) =>
     request<{ community: Community }>('/communities', { method: 'POST', body: payload }),
   updateCommunity: (id: string, payload: { defaultWorkflowId?: string | null; systemPrompt?: string | null }) =>
     request<{ community: Community }>(`/communities/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }),
-  updateCommunityToken: (id: string, token: string, query?: string) =>
+  updateCommunityToken: (id: string, token: string | VkProof, query?: string) =>
     request<{ community: Community }>(`/communities/${encodeURIComponent(id)}/token`, { method: 'PUT', body: { token, query } }),
   deleteCommunity: (id: string) =>
     request<{ ok: true }>(`/communities/${encodeURIComponent(id)}`, { method: 'DELETE' }),
