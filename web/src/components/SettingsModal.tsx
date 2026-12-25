@@ -5,6 +5,7 @@ import {
   EyeOff,
 
   KeyRound,
+  Palette,
   RefreshCw,
   Save,
   Server,
@@ -14,6 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api, errorMessage } from '../api';
+import { chooseTheme } from '../theme';
 import type { Community, ComfyTestResponse, ModelInfo, PublicSettings } from '../types';
 import { Modal } from './Modal';
 import { Callout, Spinner, Toggle } from './ui';
@@ -170,6 +172,24 @@ export function SettingsModal({
       }
     >
       <form id="settings-form" className="settings-form" onSubmit={handleSubmit}>
+        <section className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row__icon settings-row__icon--violet"><Palette size={19} /></div>
+            <div className="settings-row__text">
+              <label className="settings-row__title" htmlFor="theme">Тема оформления</label>
+              <p>Применяется сразу и сохраняется в этом браузере.</p>
+            </div>
+            <select id="theme" className="select theme-select" defaultValue={document.documentElement.dataset.theme}
+              onChange={event => {
+                if (!chooseTheme(event.target.value === 'graphite' ? 'graphite' : 'classic')) {
+                  notify('info', 'Браузер запретил сохранение. Тема действует до перезагрузки.');
+                }
+              }}>
+              <option value="classic">Классическая</option>
+              <option value="graphite">Графит</option>
+            </select>
+          </div>
+        </section>
         {/* Демо-режим */}
         <section className="settings-card settings-card--demo">
           <div className="settings-row">

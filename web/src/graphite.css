@@ -1,0 +1,97 @@
+.theme-select {
+  width: auto;
+  min-width: 175px;
+}
+
+@media (max-width: 640px) {
+  .settings-row:has(.theme-select) { flex-wrap: wrap; }
+  .theme-select { width: 100%; }
+}
+
+:root[data-theme="graphite"] {
+  --bg: #141414;
+  --bg-elevated: #222222;
+  --sidebar: #222222;
+  --panel: #222222;
+  --panel-2: #292929;
+  --panel-3: #333333;
+  --panel-soft: #292929;
+  --panel-hover: #313131;
+  --border: #393939;
+  --border-strong: #505050;
+  --border-focus: #aea4ff;
+  --text: #f5f5f5;
+  --text-soft: #d3d3d3;
+  --muted: #ababab;
+  --muted-2: #999999;
+  --primary: #afa5ff;
+  --primary-strong: #9586ff;
+  --primary-soft: #38334b;
+  --primary-softer: #302d3b;
+  --primary-glow: transparent;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --shadow-primary: none;
+}
+
+/* Скругления и геометрия общие для обеих тем. Стрелка select — встроенный SVG. */
+[data-theme="graphite"] *,
+[data-theme="graphite"] *::before,
+[data-theme="graphite"] *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-theme="graphite"] :not(.select),
+[data-theme="graphite"] *::before,
+[data-theme="graphite"] *::after {
+  background-image: none !important;
+}
+
+[data-theme="graphite"] .main__bg { background-color: var(--bg); }
+[data-theme="graphite"] .main__bg::after,
+[data-theme="graphite"] :is(.boot-screen__glow, .onboarding__glow, .hero-orb,
+  .mock-post__image-glow, .empty-state__art-glow, .result-placeholder__glow) { display: none; }
+
+[data-theme="graphite"] :is(.sidebar, .panel, .community-bar, .history-card, .vk-preview, .vk-post,
+  .modal, .modal__footer, .toast, .step-card, .float-card, .mock-post, .settings-card,
+  .workflow-card, .prompt-card, .empty-state__sheet, .select option) {
+  background-color: var(--panel);
+  border-color: var(--border);
+}
+
+[data-theme="graphite"] :is(.input, .textarea, .select, .char-counter, .result-media, .result-thumb,
+  .history-card__media, .vk-post__media, .result-placeholder, .history-card__placeholder) {
+  background-color: var(--bg);
+}
+
+[data-theme="graphite"] :is(.input, .textarea, .select):focus {
+  border-color: var(--border-focus);
+}
+
+[data-theme="graphite"] .modal-overlay { background-color: rgb(0 0 0 / 65%); }
+[data-theme="graphite"] .gradient-text { color: var(--primary); -webkit-text-fill-color: currentColor; }
+[data-theme="graphite"] .avatar { background-color: var(--avatar-color, #6655ce); }
+[data-theme="graphite"] :is(.btn--primary, .brand-mark, .toggle--on, .mock-avatar, .gen-progress__fill) {
+  background-color: #6754ce;
+}
+[data-theme="graphite"] .btn--primary:hover:not(:disabled) { background-color: #7562dc; }
+[data-theme="graphite"] .btn--danger { background-color: #bc3246; }
+[data-theme="graphite"] .btn--danger:hover:not(:disabled) { background-color: #cc3950; }
+[data-theme="graphite"] :is(.community-item.is-active, .source-tab.is-active, .segmented__item.is-active,
+  .blocked-state__icon, .demo-indicator, .upload-zone.is-dragover) { background-color: var(--primary-soft); }
+[data-theme="graphite"] .community-item.is-active::before { background-color: var(--primary); }
+[data-theme="graphite"] :is(.callout--info, .gen-progress, .workflow-info,
+  .published-banner, .upload-zone, .mock-post__image, .empty-state__sheet-image, .skeleton) {
+  background-color: var(--panel-2);
+}
+[data-theme="graphite"] .flow-list li:not(:last-child)::before,
+[data-theme="graphite"] .mock-post__lines span,
+[data-theme="graphite"] .result-placeholder__lines span { background-color: var(--border-strong); }
+[data-theme="graphite"] .range::-webkit-slider-runnable-track { background: var(--primary); }
+[data-theme="graphite"] .range::-moz-range-track { background: var(--primary); }
+[data-theme="graphite"] .range::-webkit-slider-thumb { box-shadow: none; }
+[data-theme="graphite"] .range::-moz-range-thumb { box-shadow: none; }
