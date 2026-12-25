@@ -23,6 +23,8 @@ if (state && window.opener) {
     statusText.textContent = 'Панель не ответила. Повторите вход из GenPanel на localhost (порт 3001 или 5173).';
   }, 30000);
   window.addEventListener('message', receive);
+  // Сигнал готовности без параметров авторизации.
+  window.opener.postMessage({ type: 'genpanel:ready' }, '*');
 } else if (location.search || state || params.has('error')) {
   statusText.textContent = 'Связь с панелью потеряна. Закройте окно и повторите вход из GenPanel.';
 }
