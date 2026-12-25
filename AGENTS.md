@@ -1,6 +1,10 @@
 # GenPanel
 
-Russian-language VK content studio. `server/` is an Express 5 API; `web/` is React 19 + Vite; both are strict TypeScript. Runtime data lives in `data/`, build output in `dist/`. No git metadata in this checkout.
+Russian-language VK content studio. `server/` is an Express 5 API; `web/` is React 19 + Vite; both are strict TypeScript. Runtime data lives in `data/`, build output in `dist/`.
+
+## GitHub
+
+- После выполнения каждой задачи проверь изменения, создай коммит с изменениями этой задачи и отправь его в текущую ветку на GitHub (origin). Убедись, что коммит появился на GitHub. Если изменений нет, не создавай пустой коммит. Если отправка не удалась, сообщи об этом пользователю.
 
 ## Commands
 
