@@ -215,12 +215,15 @@ export default function App() {
 
   async function handleGenerate(payload: GeneratePostPayload) {
     if (!selectedCommunity) throw new Error('Сообщество не выбрано.');
-    const result = await api.generatePost(selectedCommunity.id, payload);
+    const manual = 'postText' in payload;
+    const result = manual
+      ? await api.createDraft(selectedCommunity.id, payload)
+      : await api.generatePost(selectedCommunity.id, payload);
     setPosts((prev) => [result.post, ...prev.filter((item) => item.id !== result.post.id)]);
     setSelectedPostId(result.post.id);
     setWorkspaceMode('editor');
     setView('workspace');
-    notify('success', result.demoMode ? 'Черновик готов — демо-режим' : 'Пост сгенерирован');
+    notify('success', result.demoMode ? 'Черновик готов — демо-режим' : manual ? 'Черновик создан' : 'Пост сгенерирован');
   }
 
   async function handleOpenPost(postId: string) {

@@ -19,7 +19,7 @@ import { cx } from '../utils';
 import { CommunityPromptModal } from './CommunityPromptModal';
 import { Callout, Spinner, Toggle } from './ui';
 
-export interface GeneratePostPayload {
+export type GeneratePostPayload = { postText: string; imagePrompt: string } | {
   topic: string;
   length: string;
   useSystemPrompt: boolean;
@@ -51,6 +51,9 @@ export function Composer({
 }: ComposerProps) {
   const [promptOpen, setPromptOpen] = useState(false);
   const [topic, setTopic] = useState('');
+  const [manual, setManual] = useState(false);
+  const [postText, setPostText] = useState('');
+  const [imagePrompt, setImagePrompt] = useState('');
   const [length, setLength] = useState<string>('medium');
   const [useSystemPrompt, setUseSystemPrompt] = useState(true);
   const [model, setModel] = useState(settings.textModel);
@@ -129,14 +132,19 @@ export function Composer({
     }
   }
 
-  const needsKey = !settings.demoMode && !settings.openaiKeySet;
-  const canSubmit = !generating && topic.trim().length >= 3 && !needsKey;
+  const needsKey = !manual && !settings.demoMode && !settings.openaiKeySet;
+  const limitError = postText.length > 20000 ? 'Сократите текст поста до 20 000 знаков.'
+    : imagePrompt.length > 5000 ? 'Сократите промпт до 5 000 знаков.' : '';
+  const canSubmit = !generating && (manual
+    ? !limitError && Boolean(postText.trim() || imagePrompt.trim())
+    : topic.trim().length >= 3 && !needsKey);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (generating) return;
     setError(null);
-    if (topic.trim().length < 3) {
+    if (manual && !canSubmit) return;
+    if (!manual && topic.trim().length < 3) {
       setError('Опишите тему поста хотя бы в двух словах — модели нужен контекст.');
       textareaRef.current?.focus();
       return;
@@ -147,7 +155,7 @@ export function Composer({
     }
     setGenerating(true);
     try {
-      await onGenerate({
+      await onGenerate(manual ? { postText, imagePrompt } : {
         topic: topic.trim(),
         length,
         useSystemPrompt,
@@ -176,13 +184,40 @@ export function Composer({
         </div>
         <h1 className="page-title">Что будем публиковать?</h1>
         <p className="page-lead">
-          Опишите идею своими словами — модель напишет текст для сообщества «{community.name}» и подготовит
-          промпт для иллюстрации.
+          {manual
+            ? `Вставьте текст для сообщества «${community.name}» и промпт для иллюстрации. Достаточно заполнить одно поле, второе можно дополнить в редакторе.`
+            : `Опишите идею своими словами — модель напишет текст для сообщества «${community.name}» и подготовит промпт для иллюстрации.`}
         </p>
       </div>
 
       <div className="composer-grid">
         <form ref={formRef} className="panel composer-card" onSubmit={handleSubmit} noValidate>
+          <div className="segmented composer-mode" role="group" aria-label="Способ создания поста">
+            {[false, true].map(value => (
+              <button key={String(value)} type="button" className={cx('segmented__item', manual === value && 'is-active')}
+                aria-pressed={manual === value} disabled={generating} onClick={() => { setManual(value); setError(null); }}>
+                {value ? 'Ввести вручную' : 'Сгенерировать'}
+              </button>
+            ))}
+          </div>
+          {manual ? (
+            <>
+              <label className="field">
+                <span className="field__label field__label--lg">Текст поста</span>
+                <textarea className="textarea composer-textarea" rows={8} value={postText} disabled={generating}
+                  placeholder="Напишите или вставьте готовый текст" onKeyDown={handleTextareaKeyDown}
+                  onChange={event => setPostText(event.target.value)} />
+                <span className="field__hint">{postText.length} / 20 000</span>
+              </label>
+              <label className="field">
+                <span className="field__label field__label--lg">Промпт для иллюстрации</span>
+                <textarea className="textarea" rows={5} value={imagePrompt} disabled={generating}
+                  placeholder="Опишите изображение для ComfyUI" onKeyDown={handleTextareaKeyDown}
+                  onChange={event => setImagePrompt(event.target.value)} />
+                <span className="field__hint">{imagePrompt.length} / 5 000</span>
+              </label>
+            </>
+          ) : <>
           {settings.demoMode ? (
             <Callout tone="info" icon={<Sparkles size={17} />} className="composer-demo-note">
               <div className="callout-row">
@@ -359,7 +394,8 @@ export function Composer({
             </span>
           </div>
 
-          {error ? (
+          </>}
+          {manual && limitError ? <Callout tone="error">{limitError}</Callout> : error ? (
             <Callout tone="error" icon={<AlertTriangle size={17} />}>
               {error}
             </Callout>
@@ -367,25 +403,27 @@ export function Composer({
 
           <div className="composer-footer">
             <div className="composer-summary">
+              {manual ? <span className="composer-summary__value">Без генерации текста и промпта</span> : <>
               <span className="composer-summary__label">Получится</span>
               <span className="composer-summary__value">
                 {lengthChars(length)} · {useSystemPrompt ? 'с системным промптом' : 'в обход системного промпта'}
               </span>
+              </>}
             </div>
             <button type="submit" className="btn btn--primary btn--lg composer-submit" disabled={!canSubmit}>
-              {generating ? <Spinner size={19} /> : <WandSparkles size={19} />}
-              {generating ? 'Пишем пост…' : 'Сгенерировать пост'}
+              {generating ? <Spinner size={19} /> : manual ? <ArrowRight size={19} /> : <WandSparkles size={19} />}
+              {manual ? (generating ? 'Сохраняем…' : 'Создать черновик') : generating ? 'Пишем пост…' : 'Сгенерировать пост'}
             </button>
           </div>
           <p className="composer-shortcut">
-            {needsKey
+            {manual ? 'Ctrl + Enter — создать черновик и открыть редактор.' : needsKey
               ? 'Генерация станет доступна после подключения API или включения демо-режима.'
               : 'Ctrl + Enter — быстрый запуск. Текст и промпт можно будет отредактировать перед генерацией картинки.'}
           </p>
         </form>
 
         <aside className="composer-side">
-          <section className="panel side-card">
+          {!manual && <section className="panel side-card">
             <h3 className="side-card__title">Как это работает</h3>
             <ol className="flow-list">
               <li>
@@ -417,7 +455,7 @@ export function Composer({
                 </div>
               </li>
             </ol>
-          </section>
+          </section>}
 
           <section className="panel side-card">
             <div className="side-card__head">
@@ -486,7 +524,7 @@ export function Composer({
             )}
           </section>
 
-          <section className="panel side-card side-card--tip">
+          {!manual && <section className="panel side-card side-card--tip">
             <div className="side-card__head">
               <span className="side-card__icon side-card__icon--warm">
                 <Lightbulb size={17} />
@@ -497,7 +535,7 @@ export function Composer({
               Чем конкретнее бриф, тем меньше модель додумывает. Укажите повод, ключевую мысль, что читатель
               должен сделать после прочтения, и добавьте пару деталей, которые нельзя придумывать.
             </p>
-          </section>
+          </section>}
         </aside>
       </div>
       {promptOpen && (

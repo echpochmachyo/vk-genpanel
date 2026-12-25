@@ -86,6 +86,27 @@ postsRouter.get('/communities/:id/posts', (req, res) => {
   res.json({ posts: listPosts(communityId) });
 });
 
+const manualSchema = z.object({
+  postText: z.string().max(20000).default(''),
+  imagePrompt: z.string().max(5000).default(''),
+}).refine(data => Boolean(data.postText.trim() || data.imagePrompt.trim()), 'Введите текст поста или промпт для иллюстрации.');
+
+postsRouter.post('/communities/:id/posts', (req, res) => {
+  const community = requireCommunity(param(req, 'id'));
+  const { postText, imagePrompt } = parseBody(manualSchema, req);
+  const { demoMode } = getResolvedSettings();
+  ensureDemoCommunityAvailable(community, demoMode);
+  const workflow = getWorkflowForCommunity(community, null);
+  const topic = Array.from((postText.trim() || imagePrompt.trim()).split(/\r?\n/)[0]).slice(0, 100).join('');
+  const post = createPost({
+    id: newId(), communityId: community.id, topic, postText, imagePrompt,
+    model: 'manual', length: 'manual', useSystemPrompt: false,
+    negativePrompt: DEFAULT_NEGATIVE_PROMPT,
+    workflowId: workflow?.id ?? null, workflowName: workflow?.name ?? null,
+  });
+  res.status(201).json({ post, demoMode });
+});
+
 const generateSchema = z.object({
   topic: z.string().trim().min(3, 'Опишите тему поста хотя бы в двух словах.').max(2000, 'Бриф слишком длинный (максимум 2000 знаков).'),
   length: z.enum(LENGTH_IDS).default('medium'),

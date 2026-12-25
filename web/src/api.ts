@@ -115,6 +115,8 @@ export const api = {
 
   listPosts: (communityId: string) =>
     request<{ posts: Post[] }>(`/communities/${encodeURIComponent(communityId)}/posts`),
+  createDraft: (communityId: string, body: { postText: string; imagePrompt: string }) =>
+    request<{ post: Post; demoMode: boolean }>(`/communities/${encodeURIComponent(communityId)}/posts`, { method: 'POST', body }),
   generatePost: (
     communityId: string,
     payload: { topic: string; length: string; useSystemPrompt?: boolean; model?: string },

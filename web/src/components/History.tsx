@@ -137,9 +137,11 @@ export function History({ posts, community, loading, demoMode, onOpenPost, onNew
                   <div className="history-card__meta">
                     <span>{formatShortDate(post.createdAt)}</span>
                     <span className="dot-sep">·</span>
-                    <span>{lengthLabel(post.length)}</span>
-                    <span className="dot-sep">·</span>
-                    <span>{post.useSystemPrompt ? 'с системным промптом' : 'без системного промпта'}</span>
+                    {post.length === 'manual' ? <span>Ручной ввод</span> : <>
+                      <span>{lengthLabel(post.length)}</span>
+                      <span className="dot-sep">·</span>
+                      <span>{post.useSystemPrompt ? 'с системным промптом' : 'без системного промпта'}</span>
+                    </>}
                   </div>
                   <button type="button" className="history-card__title-btn" onClick={() => onOpenPost(post.id)}>
                     <h3>{postTitle(post)}</h3>

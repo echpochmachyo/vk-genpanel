@@ -655,8 +655,10 @@ export function Editor({
                 <div>
                   <h2>Текст поста</h2>
                   <p>
-                    {lengthLabel(post.length)} · {lengthChars(post.length)} ·{' '}
-                    {post.useSystemPrompt ? 'с системным промптом' : 'без системного промпта'}
+                    {post.length === 'manual' ? 'Ручной ввод' : <>
+                      {lengthLabel(post.length)} · {lengthChars(post.length)} ·{' '}
+                      {post.useSystemPrompt ? 'с системным промптом' : 'без системного промпта'}
+                    </>}
                   </p>
                 </div>
               </div>
@@ -670,7 +672,7 @@ export function Editor({
                 setBeforeCleanup(null);
                 setForm((prev) => ({ ...prev, postText: value }));
               }}
-              placeholder="Текст поста появится здесь после генерации. Его можно свободно отредактировать."
+              placeholder="Напишите или вставьте текст поста."
               rows={14}
               maxLength={20000}
               disabled={locked}

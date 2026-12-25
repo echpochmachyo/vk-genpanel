@@ -2579,6 +2579,11 @@ code {
   gap: 22px;
 }
 
+.composer-mode .segmented__item {
+  flex: 1;
+  padding-inline: 6px;
+}
+
 .composer-card {
   display: flex;
   flex-direction: column;
