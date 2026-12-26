@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PNG } from 'pngjs';
 import { afterAll, describe, expect, it } from 'vitest';
 import { AppError } from '../src/errors.js';
 import { VkClient, publishToVk, verifyVkCommunity } from '../src/services/vk.js';
@@ -126,7 +127,7 @@ describe('VkClient.call', () => {
     [15, 400, 'не дал доступ'],
     [27, 400, 'пользовательский токен'],
     [28, 400, 'Сервисный ключ'],
-    [100, 400, 'Сообщество не найдено'],
+    [100, 400, 'отклонил параметры'],
     [214, 400, 'запретил публикацию'],
     [222, 400, 'запретил ссылки'],
     [224, 400, 'Слишком много рекламных записей'],
@@ -341,7 +342,7 @@ function makeVkPublishFetch(options: StandardHandlerOptions = {}) {
       uploads.push(form);
       const index = uploads.length;
       if (options.uploadResponse) return options.uploadResponse();
-      return jsonResponse({ server: 123, photo: '[]', hash: `hash-${index}` });
+      return jsonResponse({ server: 123, photo: '[{"photo":"ok"}]', hash: `hash-${index}` });
     }
     if (url === `${API}/photos.saveWallPhoto`) {
       saveCount += 1;
@@ -410,7 +411,7 @@ describe('publishToVk', () => {
       v: '5.199',
       group_id: '777',
       server: '123',
-      photo: '[]',
+      photo: '[{"photo":"ok"}]',
       hash: 'hash-1',
     });
     expect(saveCall.init?.headers).toEqual({
@@ -459,8 +460,8 @@ describe('publishToVk', () => {
 
     const saveCalls = calls.filter((call) => call.url === `${API}/photos.saveWallPhoto`);
     expect(saveCalls.map(formParams)).toEqual([
-      { v: '5.199', group_id: '777', server: '123', photo: '[]', hash: 'hash-1' },
-      { v: '5.199', group_id: '777', server: '123', photo: '[]', hash: 'hash-2' },
+      { v: '5.199', group_id: '777', server: '123', photo: '[{"photo":"ok"}]', hash: 'hash-1' },
+      { v: '5.199', group_id: '777', server: '123', photo: '[{"photo":"ok"}]', hash: 'hash-2' },
     ]);
 
     const postCall = calls[calls.length - 1];
@@ -602,6 +603,43 @@ describe('publishToVk', () => {
     // Первый файл успевает загрузиться, но wall.post не вызывается.
     expect(calls.some((call) => call.url === `${API}/wall.post`)).toBe(false);
     expect(calls.some((call) => call.url === `${API}/photos.getWallUploadServer`)).toBe(true);
+  });
+
+  it.each(['empty', 'error100'])('повторяет загрузку в JPEG после %s и создаёт одну запись', async failure => {
+    const bytes = PNG.sync.write(new PNG({ width: 8, height: 8, fill: true }));
+    const file = tempImage('source.png', bytes);
+    let attempts = 0;
+    const { fetchImpl, calls, uploads } = makeVkPublishFetch({
+      uploadResponse: () => jsonResponse({
+        server: ++attempts, hash: 'h', photo: attempts === 1 && failure === 'empty' ? '[]' : [{ photo: 'ok' }],
+      }),
+      saveResponse: (_, params) => {
+        expect(params.photo).toBe('[{"photo":"ok"}]');
+        return attempts === 1
+          ? jsonResponse({ error: { error_code: 100, error_msg: 'photo is invalid' } })
+          : jsonResponse({ response: [{ id: 8, owner_id: -777 }] });
+      },
+    });
+    await publishToVk({ token: 't', groupId: 777, ownerId: -777, message: 'Тест', imagePaths: [file], apiBase: API, fetchImpl });
+    expect(uploads).toHaveLength(2);
+    expect((uploads[1].get('photo') as File).type).toBe('image/jpeg');
+    expect(calls.filter(c => c.url.endsWith('/photos.saveWallPhoto'))).toHaveLength(failure === 'empty' ? 1 : 2);
+    expect(calls.filter(c => c.url.endsWith('/wall.post'))).toHaveLength(1);
+    expect(fs.readFileSync(file)).toEqual(bytes);
+  });
+
+  it('не повторяет загрузку при неверном group_id и сохраняет контекст ошибки VK', async () => {
+    const file = tempImage('source.png', PNG.sync.write(new PNG({ width: 8, height: 8, fill: true })));
+    const { fetchImpl, calls, uploads } = makeVkPublishFetch({
+      saveResponse: () => jsonResponse({ error: { error_code: 100, error_msg: 'invalid group_id' } }),
+    });
+    const error = await expectAsyncError(publishToVk({
+      token: 't', groupId: 777, ownerId: -777, message: 'Тест', imagePaths: [file], apiBase: API, fetchImpl,
+    }), 'VK_API_ERROR', 400);
+    expect(error.message).toContain('group_id');
+    expect(error.message).toContain('VK 100, photos.saveWallPhoto');
+    expect(uploads).toHaveLength(1);
+    expect(calls.some(c => c.url.endsWith('/wall.post'))).toBe(false);
   });
 
   it('возвращает VK_UPLOAD_FAILED, если VK не выдал upload_url', async () => {

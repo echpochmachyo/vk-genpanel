@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import jpeg from 'jpeg-js';
+import { PNG } from 'pngjs';
 import { AppError, errorMessage } from '../errors.js';
 
 const DEFAULT_API_BASE = (process.env.VK_API_BASE || 'https://api.vk.ru/method').replace(/\/+$/, '');
@@ -21,7 +23,11 @@ function mapVkError(method: string, error: VkErrorPayload): AppError {
     15: 'VK не дал доступ. Проверьте роль редактора или администратора паблика и разрешения wall и photos.',
     27: 'VK отклонил авторизацию сообщества. Для публикации с фото нужен пользовательский токен редактора или администратора с правами wall и photos. Замените ключ рядом с названием паблика.',
     28: 'Сервисный ключ приложения не подходит для публикации. Нужен пользовательский токен VK с правами wall и photos.',
-    100: 'Сообщество не найдено. Проверьте ID, короткое имя или ссылку.',
+    100: method === 'groups.getById'
+      ? 'Проверьте ID, короткое имя или ссылку на сообщество.'
+      : method === 'photos.saveWallPhoto'
+        ? 'VK не сохранил фотографию. ' + photoParameterError(raw)
+        : 'VK отклонил параметры запроса.',
     214: 'ВКонтакте запретил публикацию этой записи. Проверьте, нет ли ограничений на стене сообщества.',
     219: 'ВКонтакте отклонил публикацию: похожая рекламная запись уже недавно выходила.',
     220: 'Слишком много получателей у записи.',
@@ -34,6 +40,13 @@ function mapVkError(method: string, error: VkErrorPayload): AppError {
   // Для ошибок, зависящих от введённых данных, отдаём 400, чтобы интерфейс показал их как ошибку формы.
   const status = userFacingStatuses.has(code) ? 400 : code === 6 ? 429 : 502;
   return new AppError(status, 'VK_API_ERROR', message, details);
+}
+
+function photoParameterError(raw: string): string {
+  // Не переносим в историю значения параметров загрузки и ключи.
+  const field = raw.match(/\b(group_id|user_id|photo|server|hash|album_id|owner_id|access_token)\b/i)?.[1];
+  return field ? 'VK отклонил параметр «' + field + '».'
+    : 'В ответе VK не указан конкретный параметр.';
 }
 
 async function parseVkResponse<T>(response: Response, method: string): Promise<T> {
@@ -185,12 +198,41 @@ async function uploadWallPhoto(
   filePath: string,
   fetchImpl: typeof fetch,
 ): Promise<string> {
-  const uploadUrl = await getWallUploadUrl(client, groupId);
   const buffer = await fs.promises.readFile(filePath);
   const ext = path.extname(filePath).slice(1).toLowerCase();
   const mime = MIME_BY_EXT[ext] || 'application/octet-stream';
+  try {
+    return await sendWallPhoto(client, groupId, fetchImpl, buffer, mime, path.basename(filePath));
+  } catch (error) {
+    if (ext !== 'png' || !(error instanceof AppError)) throw error;
+    const details = error.details as { vkCode?: number; method?: string; vkMessage?: string } | undefined;
+    const rejectedPhoto = details?.method === 'photos.saveWallPhoto' && details.vkCode === 100 &&
+      !/\b(group_id|user_id|owner_id|access_token|album_id)\b/i.test(details.vkMessage ?? '');
+    if (!rejectedPhoto && error.code !== 'VK_EMPTY_PHOTO') throw error;
+    // Повторяем только загрузку, с новым адресом VK. Оригинал на диске не меняем.
+    let copy: Buffer;
+    try {
+      if (buffer.length < 24 || buffer.readUInt32BE(16) * buffer.readUInt32BE(20) > 16_000_000) throw error;
+      const { width, height, data } = PNG.sync.read(buffer);
+      for (let i = 0; i < data.length; i += 4) {
+        const alpha = data[i + 3] / 255;
+        if (alpha === 1) continue;
+        for (let c = i; c < i + 3; c++) data[c] = Math.round(data[c] * alpha + 255 * (1 - alpha));
+      }
+      copy = jpeg.encode({ data, width, height }, 95).data;
+    } catch {
+      throw error;
+    }
+    return sendWallPhoto(client, groupId, fetchImpl, copy, 'image/jpeg', 'photo.jpg');
+  }
+}
+
+async function sendWallPhoto(
+  client: VkClient, groupId: number, fetchImpl: typeof fetch, buffer: Buffer, mime: string, filename: string,
+): Promise<string> {
+  const uploadUrl = await getWallUploadUrl(client, groupId);
   const form = new FormData();
-  form.append('photo', new Blob([new Uint8Array(buffer)], { type: mime }), path.basename(filePath));
+  form.append('photo', new Blob([new Uint8Array(buffer)], { type: mime }), filename);
 
   let response: Response;
   try {
@@ -203,22 +245,24 @@ async function uploadWallPhoto(
     throw new AppError(502, 'VK_UPLOAD_FAILED', `Не удалось загрузить фотографию во ВКонтакте: ${errorMessage(error)}`);
   }
 
-  let upload: { server?: number | string; photo?: string; hash?: string; error?: unknown };
+  let upload: { server?: number | string; photo?: unknown; hash?: string; error?: unknown };
   try {
     upload = (await response.json()) as typeof upload;
   } catch {
     throw new AppError(502, 'VK_UPLOAD_FAILED', 'Сервер загрузки ВКонтакте вернул некорректный ответ.');
   }
-  if (!response.ok || upload.error || upload.photo === undefined || upload.server === undefined || !upload.hash) {
-    throw new AppError(502, 'VK_UPLOAD_FAILED', 'ВКонтакте не принял фотографию. Попробуйте заменить изображение или повторить позже.', {
-      upload,
-    });
+  if (!response.ok || !upload || upload.error || upload.photo === undefined || upload.server == null || !upload.hash) {
+    throw new AppError(502, 'VK_UPLOAD_FAILED', 'ВКонтакте не принял фотографию. Попробуйте заменить изображение или повторить позже.');
+  }
+  const payload = typeof upload.photo === 'string' ? upload.photo : JSON.stringify(upload.photo);
+  if (!payload || /^\s*(?:\[\s*\]|\{\s*\}|null)?\s*$/.test(payload)) {
+    throw new AppError(502, 'VK_EMPTY_PHOTO', 'Сервер загрузки VK вернул пустой список фотографий. Попробуйте другое изображение.');
   }
 
   const saved = await client.call<SavedWallPhoto[] | SavedWallPhoto>('photos.saveWallPhoto', {
     group_id: groupId,
     server: String(upload.server),
-    photo: String(upload.photo),
+    photo: payload,
     hash: String(upload.hash),
   });
   const photo = Array.isArray(saved) ? saved[0] : saved;
