@@ -18,10 +18,13 @@ import { api, errorMessage } from '../api';
 import { chooseTheme } from '../theme';
 import type { Community, ComfyTestResponse, ModelInfo, PublicSettings } from '../types';
 import { Modal } from './Modal';
+import { VkKeys } from './VkKeys';
 import { Callout, Spinner, Toggle } from './ui';
 import type { ToastType } from './Toasts';
 
 interface SettingsModalProps {
+  communities: Community[];
+  onCommunitiesChange: (items: Community[]) => void;
   settings: PublicSettings;
   demoCommunity: Community | null;
   onClose: () => void;
@@ -36,6 +39,8 @@ interface KeyTestState {
 }
 
 export function SettingsModal({
+  communities,
+  onCommunitiesChange,
   settings,
   demoCommunity,
   onClose,
@@ -44,6 +49,7 @@ export function SettingsModal({
   notify,
 }: SettingsModalProps) {
   const [baseUrl, setBaseUrl] = useState(settings.openaiBaseUrl);
+  const [renewing, setRenewing] = useState(false);
   const urlChanged = baseUrl.trim().replace(/\/+$/, '') !== settings.openaiBaseUrl;
   const [model, setModel] = useState(settings.textModel);
   const [temperature, setTemperature] = useState(settings.temperature);
@@ -102,7 +108,7 @@ export function SettingsModal({
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || renewing) return;
     setError(null);
 
     if ((newKey.trim() || baseUrl.trim()) && !model.trim() && !demoMode) {
@@ -157,14 +163,14 @@ export function SettingsModal({
       title="Настройки"
       subtitle="Подключите API и ComfyUI или включите демо-режим, чтобы освоиться без настройки."
       icon={<Settings2 size={20} />}
-      onClose={saving ? () => undefined : onClose}
+      onClose={saving || renewing ? () => undefined : onClose}
       size="lg"
       footer={
         <>
-          <button type="button" className="btn btn--secondary" onClick={onClose} disabled={saving}>
+          <button type="button" className="btn btn--secondary" onClick={onClose} disabled={saving || renewing}>
             Отмена
           </button>
-          <button type="submit" form="settings-form" className="btn btn--primary" disabled={saving}>
+          <button type="submit" form="settings-form" className="btn btn--primary" disabled={saving || renewing}>
             {saving ? <Spinner size={16} /> : <Save size={16} />}
             {saving ? 'Сохраняем…' : 'Сохранить изменения'}
           </button>
@@ -190,6 +196,7 @@ export function SettingsModal({
             </select>
           </div>
         </section>
+        <VkKeys communities={communities} onChange={onCommunitiesChange} busy={renewing} saving={saving} setBusy={setRenewing} />
         {/* Демо-режим */}
         <section className="settings-card settings-card--demo">
           <div className="settings-row">

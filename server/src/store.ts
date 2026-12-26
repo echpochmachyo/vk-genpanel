@@ -66,6 +66,8 @@ interface CommunityRow {
   is_demo: number;
   token_encrypted: string;
   token_hint: string | null;
+  vk_expires_at: number | null;
+  vk_refresh: string | null;
   default_workflow_id: string | null;
   system_prompt: string | null;
   created_at: string;
@@ -82,6 +84,8 @@ function mapCommunity(row: CommunityRow): RawCommunity {
     color: row.color,
     isDemo: bool(row.is_demo),
     tokenHint: row.token_hint,
+    vkExpiresAt: row.vk_expires_at,
+    vkCanRefresh: Boolean(row.vk_refresh),
     defaultWorkflowId: row.default_workflow_id,
     systemPrompt: row.system_prompt,
     createdAt: row.created_at,
@@ -132,6 +136,8 @@ export interface CreateCommunityInput {
   isDemo: boolean;
   tokenEncrypted: string;
   tokenHint: string | null;
+  vkExpiresAt?: number | null;
+  refreshEncrypted?: string | null;
   defaultWorkflowId: string | null;
 }
 
@@ -139,8 +145,8 @@ export function createCommunity(input: CreateCommunityInput): Community {
   const now = nowIso();
   db.prepare(
     `INSERT INTO communities
-      (id, name, screen_name, vk_group_id, owner_id, avatar_url, color, is_demo, token_encrypted, token_hint, default_workflow_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, name, screen_name, vk_group_id, owner_id, avatar_url, color, is_demo, token_encrypted, token_hint, vk_expires_at, vk_refresh, default_workflow_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     input.id,
     input.name,
@@ -152,6 +158,8 @@ export function createCommunity(input: CreateCommunityInput): Community {
     input.isDemo ? 1 : 0,
     input.tokenEncrypted,
     input.tokenHint,
+    input.vkExpiresAt ?? null,
+    input.refreshEncrypted ?? null,
     input.defaultWorkflowId,
     now,
     now,
@@ -166,10 +174,11 @@ export function nextLocalGroupId(): number {
 }
 
 export function updateCommunityToken(id: string, encrypted: string, hint: string | null,
-  group: { id: number; screenName: string; avatarUrl: string | null }): Community | null {
+  group: { id: number; screenName: string; avatarUrl: string | null },
+  expiresAt: number | null = null, refreshEncrypted: string | null = null): Community | null {
   db.prepare(`UPDATE communities SET token_encrypted = ?, token_hint = ?, vk_group_id = ?, owner_id = ?,
-    screen_name = ?, avatar_url = ?, updated_at = ? WHERE id = ?`).run(
-    encrypted, hint, group.id, -group.id, group.screenName, group.avatarUrl, nowIso(), id,
+    screen_name = ?, avatar_url = ?, updated_at = ?, vk_expires_at = ?, vk_refresh = ? WHERE id = ?`).run(
+    encrypted, hint, group.id, -group.id, group.screenName, group.avatarUrl, nowIso(), expiresAt, refreshEncrypted, id,
   );
   return getCommunity(id);
 }

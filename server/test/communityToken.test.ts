@@ -19,6 +19,55 @@ beforeEach(() => {
 });
 afterAll(() => db.close());
 
+it('обновляет общий ключ один раз, проверяет роли и не раскрывает данные обновления', async () => {
+  for (const id of [1, 2, 3, 4]) {
+    createCommunity({
+      id: String(id), name: 'Паблик ' + id, screenName: '', vkGroupId: id, ownerId: -id,
+      avatarUrl: null, color: '#fff', isDemo: id === 3, tokenEncrypted: id === 4 ? '' : 'old',
+      tokenHint: id === 4 ? null : '••••old', defaultWorkflowId: null,
+    });
+  }
+  const { startVkId } = await import('../src/services/vkId.js');
+  const { renewCommunities } = await import('../src/services/vkRenewal.js');
+  const { ticket, state } = startVkId();
+  let issued = 0;
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const body = new URLSearchParams(String(init.body));
+    if (url.endsWith('oauth2/auth')) {
+      if (issued) {
+        expect(body.get('refresh_token')).toBe('secret-refresh-' + issued);
+        expect(body.get('device_id')).toBe('private-device');
+      }
+      issued++;
+      return Response.json({ state: body.get('state'), expires_in: 3600,
+        access_token: 'access-secret-' + issued, refresh_token: 'secret-refresh-' + issued });
+    }
+    if (url.endsWith('/groups.get')) return Response.json({ response: { count: 2, items: [{ id: 1 }, { id: 2 }] } });
+    const id = Number(body.get('group_id'));
+    if (url.endsWith('/groups.getById')) return Response.json({
+      response: { groups: [{ id, admin_level: issued === 2 && id === 2 ? 1 : 3 }] },
+    });
+    return Response.json({ response: { upload_url: 'https://test.invalid/' } });
+  });
+  try {
+    const before = Date.now();
+    const first = await renewCommunities({ ticket, state, code: 'example', deviceId: 'private-device' });
+    expect(first.results.map(r => r.ok)).toEqual([true, true]);
+    expect(first.communities.find(c => c.id === '1')?.vkExpiresAt).toBeGreaterThanOrEqual(before + 3600000);
+    expect(JSON.stringify(first)).not.toMatch(/access-secret|secret-refresh|private-device|enc:v1/);
+    expect(db.prepare('SELECT vk_refresh FROM communities WHERE id = ?').get('1')?.vk_refresh).toMatch(/^enc:v1:/);
+    const second = await renewCommunities();
+    expect(issued).toBe(2);
+    expect(second.results.find(r => r.id === '2')?.ok).toBe(false);
+    expect(decryptSecret(getRawCommunity('2')!.tokenEncrypted, 'test-secret')).toBe('access-secret-1');
+    expect(decryptSecret(getRawCommunity('1')!.tokenEncrypted, 'test-secret')).toBe('access-secret-2');
+    expect((await renewCommunities()).results.map(r => r.ok)).toEqual([true, true]);
+    expect(issued).toBe(3);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('после входа загружает все страницы VK, разрешает только доступный паблик и завершает выбор', async () => {
   const server = createApp().listen(0, '127.0.0.1');
   await once(server, 'listening');

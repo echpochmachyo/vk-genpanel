@@ -9,6 +9,7 @@ import { colorFromString, newId, normalizeCommunityQuery } from '../lib/text.js'
 import { cancelJobsForCommunity } from '../services/imageJobs.js';
 import { MAX_SYSTEM_PROMPT_LENGTH } from '../services/settings.js';
 import { verifyVkCommunity } from '../services/vk.js';
+import { renewCommunities } from '../services/vkRenewal.js';
 import { discoverGroups, exchangeVkId, finishSelection, selectedToken, startVkId, vkIdProof } from '../services/vkId.js';
 import {
   createCommunity,
@@ -35,6 +36,11 @@ communitiesRouter.post('/vk-id/start', (_req, res) => {
   res.set('Cache-Control', 'no-store').json(startVkId());
 });
 
+communitiesRouter.post('/vk-id/refresh', asyncRoute(async (req, res) => {
+  const { proof } = parseBody(z.object({ proof: vkIdProof.optional() }), req);
+  res.set('Cache-Control', 'no-store').json(await renewCommunities(proof));
+}));
+
 communitiesRouter.post('/vk-id/groups', asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store').json(await discoverGroups(parseBody(vkIdProof, req)));
 }));
@@ -43,7 +49,7 @@ const credential = z.union([z.string().trim().min(1, 'Укажите польз�
   z.object({ selection: z.string().length(43) })]);
 
 async function resolveToken(key: z.infer<typeof credential>, target: string) {
-  if (typeof key === 'string') return key;
+  if (typeof key === 'string') return { token: key, expiresAt: null, refresh: null };
   return 'selection' in key ? selectedToken(key.selection, Number(target)) : exchangeVkId(key);
 }
 const tokenSchema = z.object({
@@ -71,7 +77,8 @@ communitiesRouter.post(
       }
     }
 
-    const token = body.token && await resolveToken(body.token, normalizedQuery);
+    const grant = body.token ? await resolveToken(body.token, normalizedQuery) : null;
+    const token = grant?.token;
     if (!token) {
       const screenName = numericGroupId ? '' : normalizedQuery;
       if (screenName && listCommunities().some((item) => item.screenName.toLowerCase() === screenName.toLowerCase())) {
@@ -109,6 +116,8 @@ communitiesRouter.post(
       isDemo: false,
       tokenEncrypted: encryptSecret(token, getAppSecret()),
       tokenHint: secretHint(token),
+      vkExpiresAt: grant.expiresAt,
+      refreshEncrypted: grant.refresh ? encryptSecret(grant.refresh, getAppSecret()) : null,
       defaultWorkflowId: getDefaultWorkflow()?.id ?? null,
     });
 
@@ -126,7 +135,7 @@ communitiesRouter.put(
     const { token: key, query } = parseBody(tokenSchema, req);
     const target = existing.vkGroupId > 0 ? String(existing.vkGroupId) : normalizeCommunityQuery(query || existing.screenName).query;
     if (!target) throw new AppError(400, 'VALIDATION_ERROR', 'Укажите адрес паблика VK.');
-    const token = await resolveToken(key, target);
+    const { token, expiresAt, refresh } = await resolveToken(key, target);
     const info = await verifyVkCommunity(token, target, { checkPublishing: true });
     if ((existing.vkGroupId > 0 || (typeof key === 'object' && 'selection' in key)) && info.id !== Number(target)) {
       throw new AppError(400, 'VK_TOKEN_MISMATCH', 'VK вернул другой ID сообщества. Проверьте выбранный паблик.');
@@ -134,7 +143,8 @@ communitiesRouter.put(
     const duplicate = getCommunityByVkGroupId(info.id);
     if (duplicate && duplicate.id !== id) throw new AppError(409, 'COMMUNITY_EXISTS', 'Этот паблик VK уже подключён.');
     if (typeof key === 'object' && 'selection' in key) finishSelection(key.selection, info.id);
-    const community = updateCommunityToken(id, encryptSecret(token, getAppSecret()), secretHint(token), info);
+    const community = updateCommunityToken(id, encryptSecret(token, getAppSecret()), secretHint(token), info,
+      expiresAt, refresh ? encryptSecret(refresh, getAppSecret()) : null);
     if (!community) throw new AppError(404, 'COMMUNITY_NOT_FOUND', 'Сообщество не найдено.');
     res.json({ community });
   }),

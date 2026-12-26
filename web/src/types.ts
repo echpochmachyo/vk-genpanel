@@ -27,6 +27,8 @@ export interface Community {
   color: string;
   isDemo: boolean;
   tokenHint: string | null;
+  vkExpiresAt: number | null;
+  vkCanRefresh: boolean;
   systemPrompt: string | null;
   defaultWorkflowId: string | null;
   createdAt: string;

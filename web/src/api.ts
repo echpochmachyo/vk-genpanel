@@ -104,6 +104,10 @@ export const api = {
 
   listCommunities: () => request<{ communities: Community[] }>('/communities'),
   startVkId: () => request<{ ticket: string; state: string; url: string }>('/communities/vk-id/start', { method: 'POST' }),
+  renewVk: (proof?: VkProof) => request<{
+    communities: Community[];
+    results: { id: string; ok: boolean; message: string }[];
+  }>('/communities/vk-id/refresh', { method: 'POST', body: { proof } }),
   managedGroups: (body: VkProof) => request<{
     selection: string | null;
     groups: { id: number; name: string; screenName: string; level: number | null }[];

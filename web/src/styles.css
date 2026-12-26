@@ -4687,6 +4687,13 @@ code {
   background: var(--border-strong);
 }
 .setup-progress .active { background: var(--primary); }
+.vk-key {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
 .vk-choices {
   display: grid;
   gap: 8px;

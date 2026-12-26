@@ -97,6 +97,8 @@ export function initSchema(): void {
   ensureColumn('posts', 'use_system_prompt', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('communities', 'default_workflow_id', 'TEXT REFERENCES workflows(id) ON DELETE SET NULL');
   ensureColumn('communities', 'system_prompt', 'TEXT');
+  ensureColumn('communities', 'vk_expires_at', 'INTEGER');
+  ensureColumn('communities', 'vk_refresh', 'TEXT');
   // Переносим прежнюю настройку один раз, чтобы сброс промпта переживал перезапуск.
   db.exec(`
     BEGIN IMMEDIATE;

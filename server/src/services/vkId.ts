@@ -7,15 +7,16 @@ const client_id = '54993728';
 const redirect_uri = 'https://echpochmachyo.github.io/vk-genpanel/auth/vk/callback/';
 const random = () => randomBytes(32).toString('base64url');
 const pending = new Map<string, { state: string; verifier: string; expires: number }>();
-const selections = new Map<string, { token: string; ids: Set<number>; expires: number }>();
+export type VkGrant = { token: string; expiresAt: number | null; refresh: string | null };
+const selections = new Map<string, { grant: VkGrant; ids: Set<number>; expires: number }>();
 
 export async function discoverGroups(proof: z.infer<typeof vkIdProof>) {
-  const token = await exchangeVkId(proof);
-  const groups = await listManagedGroups(token);
+  const grant = await exchangeVkId(proof);
+  const groups = await listManagedGroups(grant.token);
   if (!groups.length) return { groups, selection: null };
   if (selections.size >= 100) throw new AppError(429, 'VK_BUSY', 'Повторите вход через пять минут.');
   const selection = random();
-  selections.set(selection, { token, ids: new Set(groups.map(g => g.id)), expires: Date.now() + 300_000 });
+  selections.set(selection, { grant, ids: new Set(groups.map(g => g.id)), expires: Date.now() + 300_000 });
   setTimeout(() => selections.delete(selection), 300_000).unref();
   return { selection, groups };
 }
@@ -26,7 +27,7 @@ export function selectedToken(selection: string, id: number) {
     throw new AppError(400, 'VK_SESSION', 'Срок выбора паблика истёк. Повторите вход через VK ID.');
   }
   if (!session.ids.has(id)) throw new AppError(403, 'VK_GROUP_DENIED', 'Выберите паблик из списка VK ID.');
-  return session.token;
+  return session.grant;
 }
 
 export function finishSelection(selection: string, id: number) {
@@ -61,18 +62,36 @@ export async function exchangeVkId(proof: z.infer<typeof vkIdProof>) {
   if (!entry || entry.expires <= Date.now() || entry.state !== proof.state) {
     throw new AppError(400, 'VK_SESSION', 'Сеанс VK ID недействителен. Повторите вход.');
   }
+  return requestGrant(entry.state, proof.deviceId, {
+    grant_type: 'authorization_code', code_verifier: entry.verifier, code: proof.code,
+  });
+}
+
+export async function refreshVkId(saved: string) {
+  const { deviceId, refreshToken } = z.object({
+    deviceId: z.string().min(1), refreshToken: z.string().min(1),
+  }).parse(JSON.parse(saved));
+  return requestGrant(random(), deviceId, { grant_type: 'refresh_token', refresh_token: refreshToken });
+}
+
+async function requestGrant(state: string, deviceId: string, params: Record<string, string>): Promise<VkGrant> {
   try {
     const response = await fetch('https://id.vk.com/oauth2/auth', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
       body: new URLSearchParams({
-        client_id, redirect_uri, grant_type: 'authorization_code', state: entry.state,
-        code_verifier: entry.verifier, device_id: proof.deviceId, code: proof.code,
+        client_id, redirect_uri, state, device_id: deviceId, ...params,
       }),
     });
     const result = await response.json();
-    if (response.ok && !result.error && result.state === entry.state &&
+    if (response.ok && !result.error && result.state === state &&
         typeof result.access_token === 'string' && result.access_token.trim()) {
-      return result.access_token as string;
+      const seconds = Number(result.expires_in);
+      const refreshToken = result.refresh_token ?? params.refresh_token;
+      return {
+        token: result.access_token,
+        expiresAt: Number.isSafeInteger(seconds) && seconds > 0 && seconds < 1e10 ? Date.now() + seconds * 1000 : null,
+        refresh: typeof refreshToken === 'string' && refreshToken ? JSON.stringify({ deviceId, refreshToken }) : null,
+      };
     }
   } catch {
     throw new AppError(502, 'VK_CONNECTION', 'Не удалось получить ответ от VK ID. Повторите вход.');

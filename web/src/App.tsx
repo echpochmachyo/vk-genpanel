@@ -688,6 +688,8 @@ export default function App() {
 
       {settingsOpen ? (
         <SettingsModal
+          communities={communities}
+          onCommunitiesChange={setCommunities}
           settings={settings}
           demoCommunity={demoCommunity}
           onClose={() => setSettingsOpen(false)}
