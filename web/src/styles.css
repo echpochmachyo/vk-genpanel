@@ -2880,68 +2880,6 @@ code {
   background: linear-gradient(160deg, rgba(246, 183, 86, 0.075) 0%, rgba(16, 20, 33, 0.92) 58%);
 }
 
-.flow-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: flow;
-}
-
-.flow-list li {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-}
-
-.flow-list li:not(:last-child)::before {
-  content: '';
-  position: absolute;
-  left: 12px;
-  top: 27px;
-  bottom: -12px;
-  width: 1px;
-  background: linear-gradient(180deg, rgba(124, 108, 255, 0.35), rgba(124, 108, 255, 0.06));
-}
-
-.flow-list__num {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 25px;
-  height: 25px;
-  border-radius: 8px;
-  background: var(--primary-soft);
-  border: 1px solid rgba(124, 108, 255, 0.25);
-  color: #c8c1ff;
-  font-family: var(--font-num);
-  font-size: 11.5px;
-  font-weight: 750;
-}
-
-.flow-list li div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 1px;
-}
-
-.flow-list strong {
-  font-size: 13px;
-  font-weight: 620;
-  color: var(--text);
-  line-height: 1.4;
-}
-
-.flow-list span:not(.flow-list__num) {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-
 .workflow-brief {
   padding: 12px 13px;
   border-radius: 12px;

@@ -423,40 +423,6 @@ export function Composer({
         </form>
 
         <aside className="composer-side">
-          {!manual && <section className="panel side-card">
-            <h3 className="side-card__title">Как это работает</h3>
-            <ol className="flow-list">
-              <li>
-                <span className="flow-list__num">1</span>
-                <div>
-                  <strong>Вы описываете идею</strong>
-                  <span>Объём и системный промпт помогают попасть в стиль паблика.</span>
-                </div>
-              </li>
-              <li>
-                <span className="flow-list__num">2</span>
-                <div>
-                  <strong>Модель пишет текст и промпт</strong>
-                  <span>Пост — на русском, промпт для картинки — на английском.</span>
-                </div>
-              </li>
-              <li>
-                <span className="flow-list__num">3</span>
-                <div>
-                  <strong>ComfyUI рисует иллюстрацию</strong>
-                  <span>Промпт подставляется в workflow и уходит в ComfyUI по HTTP API.</span>
-                </div>
-              </li>
-              <li>
-                <span className="flow-list__num">4</span>
-                <div>
-                  <strong>Вы публикуете пост в VK</strong>
-                  <span>После проверки текста, картинки и метаданных в превью.</span>
-                </div>
-              </li>
-            </ol>
-          </section>}
-
           <section className="panel side-card">
             <div className="side-card__head">
               <span className="side-card__icon">

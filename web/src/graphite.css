@@ -88,7 +88,6 @@
   .published-banner, .upload-zone, .mock-post__image, .empty-state__sheet-image, .skeleton) {
   background-color: var(--panel-2);
 }
-[data-theme="graphite"] .flow-list li:not(:last-child)::before,
 [data-theme="graphite"] .mock-post__lines span,
 [data-theme="graphite"] .result-placeholder__lines span { background-color: var(--border-strong); }
 [data-theme="graphite"] .range::-webkit-slider-runnable-track { background: var(--primary); }
