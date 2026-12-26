@@ -110,6 +110,7 @@ export class VkClient {
 /* ------------------------------------------------------------------ */
 
 interface VkGroupDto {
+  deactivated?: string;
   admin_level?: number;
   is_admin?: number;
   id?: number | string;
@@ -118,6 +119,30 @@ interface VkGroupDto {
   photo_200?: string;
   photo_100?: string;
   photo_50?: string;
+}
+
+export async function listManagedGroups(token: string) {
+  const client = new VkClient(token);
+  const groups = new Map<number, { id: number; name: string; screenName: string; level: number | null }>();
+  let offset = 0;
+  while (true) {
+    const page = await client.call<{ count: number; items: VkGroupDto[] }>('groups.get', {
+      extended: 1, filter: 'editor', fields: 'admin_level,is_admin', count: 1000, offset,
+    });
+    if (!Array.isArray(page?.items) || !Number.isSafeInteger(page.count)) {
+      throw new AppError(502, 'VK_BAD_RESPONSE', 'Не удалось прочитать список сообществ VK.');
+    }
+    for (const group of page.items) {
+      const id = Number(group.id);
+      if (!Number.isSafeInteger(id) || id <= 0 || group.deactivated || group.is_admin === 0 ||
+          (group.admin_level != null && group.admin_level < 2)) continue;
+      groups.set(id, { id, name: group.name?.trim() || 'Паблик ' + id,
+        screenName: group.screen_name || '', level: group.admin_level ?? null });
+    }
+    offset += page.items.length;
+    if (!page.items.length || offset >= page.count) break;
+  }
+  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }
 
 export interface VkCommunityInfo {

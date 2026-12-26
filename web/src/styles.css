@@ -4676,6 +4676,38 @@ code {
   gap: 15px;
 }
 
+.setup-progress {
+  display: flex;
+  gap: 6px;
+}
+.setup-progress span {
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--border-strong);
+}
+.setup-progress .active { background: var(--primary); }
+.vk-choices {
+  display: grid;
+  gap: 8px;
+  max-height: min(320px, 40vh);
+  overflow: auto;
+}
+.vk-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.vk-choice input { accent-color: var(--primary); flex: none; }
+.vk-choice strong, .vk-choice .field__hint { display: block; }
+.vk-choice:has(:checked) { border-color: var(--primary); background: var(--primary-softer); }
+.vk-choice:has(:disabled) { opacity: .6; cursor: default; }
+
 .settings-card {
   display: flex;
   flex-direction: column;

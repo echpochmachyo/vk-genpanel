@@ -12,6 +12,7 @@ import {
 import { Spinner } from './ui';
 
 interface OnboardingProps {
+  onSetup: () => void;
   demoMode: boolean;
   demoCommunityExists: boolean;
   demoLoading: boolean;
@@ -28,6 +29,7 @@ const STEPS = [
 ];
 
 export function Onboarding({
+  onSetup,
   demoMode,
   demoCommunityExists,
   demoLoading,
@@ -72,6 +74,7 @@ export function Onboarding({
             </button>
           </div>
           <p className="hero__note">
+            <button type="button" className="link-btn" onClick={onSetup}>Открыть мастер настройки</button><br />
             {demoMode
               ? 'Демо-режим уже включён: можно пройти весь путь без ключей и ComfyUI.'
               : 'Для демо-режима не нужны ключи API, VK и установленный ComfyUI.'}{' '}

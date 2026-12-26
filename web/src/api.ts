@@ -104,11 +104,15 @@ export const api = {
 
   listCommunities: () => request<{ communities: Community[] }>('/communities'),
   startVkId: () => request<{ ticket: string; state: string; url: string }>('/communities/vk-id/start', { method: 'POST' }),
-  createCommunity: (payload: { query?: string; token?: VkProof; name?: string }) =>
+  managedGroups: (body: VkProof) => request<{
+    selection: string | null;
+    groups: { id: number; name: string; screenName: string; level: number | null }[];
+  }>('/communities/vk-id/groups', { method: 'POST', body }),
+  createCommunity: (payload: { query?: string; token?: { selection: string }; name?: string }) =>
     request<{ community: Community }>('/communities', { method: 'POST', body: payload }),
   updateCommunity: (id: string, payload: { defaultWorkflowId?: string | null; systemPrompt?: string | null }) =>
     request<{ community: Community }>(`/communities/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }),
-  updateCommunityToken: (id: string, token: VkProof, query?: string) =>
+  updateCommunityToken: (id: string, token: { selection: string }, query?: string) =>
     request<{ community: Community }>(`/communities/${encodeURIComponent(id)}/token`, { method: 'PUT', body: { token, query } }),
   deleteCommunity: (id: string) =>
     request<{ ok: true }>(`/communities/${encodeURIComponent(id)}`, { method: 'DELETE' }),

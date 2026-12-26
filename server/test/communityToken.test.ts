@@ -19,6 +19,49 @@ beforeEach(() => {
 });
 afterAll(() => db.close());
 
+it('после входа загружает все страницы VK, разрешает только доступный паблик и завершает выбор', async () => {
+  const server = createApp().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Сервер недоступен');
+  const client = fetch;
+  const post = (path: string, data: object) => client('http://127.0.0.1:' + address.port + '/api/communities' + path,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  try {
+    const session = await (await post('/vk-id/start', {})).json();
+    const offsets: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.endsWith('oauth2/auth')) return Response.json({ state: session.state, access_token: 'private-test-key' });
+      const body = new URLSearchParams(String(init.body));
+      if (url.endsWith('/groups.get')) {
+        expect(body.get('filter')).toBe('editor');
+        expect(body.get('extended')).toBe('1');
+        offsets.push(body.get('offset')!);
+        const items = offsets.length === 1
+          ? [{ id: 11, name: 'Б', admin_level: 2 }, { id: 12, admin_level: 1 }]
+          : [{ id: 13, name: 'А', admin_level: 3 }, { id: 14, deactivated: 'deleted' }];
+        return Response.json({ response: { count: 4, items } });
+      }
+      if (url.endsWith('/groups.getById')) return Response.json({ response: { groups: [{ id: 11, admin_level: 2 }] } });
+      if (url.endsWith('/photos.getWallUploadServer')) return Response.json({ response: { upload_url: 'https://test.invalid/' } });
+      throw new Error('Неожиданный вызов');
+    });
+    const response = await post('/vk-id/groups', { ...session, code: 'code', deviceId: 'device' });
+    const result = await response.json();
+    expect(JSON.stringify(result)).not.toContain('private-test-key');
+    expect(offsets).toEqual(['0', '2']);
+    expect(result.groups.map((g: { id: number }) => g.id)).toEqual([13, 11]);
+    const token = { selection: result.selection };
+    expect((await post('', { query: '12', token })).status).toBe(403);
+    const saved = await post('', { query: '11', token });
+    expect((await saved.json()).community.vkGroupId).toBe(11);
+    expect((await post('', { query: '13', token })).status).toBe(400);
+  } finally {
+    vi.unstubAllGlobals();
+    server.close();
+  }
+});
+
 it('обменивает код VK ID один раз и хранит проверенный ключ только в зашифрованном виде', async () => {
   const server = createApp().listen(0, '127.0.0.1');
   await once(server, 'listening');

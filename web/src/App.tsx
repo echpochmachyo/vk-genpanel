@@ -14,6 +14,7 @@ import { ConfirmDialog, type ConfirmOptions } from './components/ConfirmDialog';
 import { Editor } from './components/Editor';
 import { History } from './components/History';
 import { Onboarding } from './components/Onboarding';
+import { SetupWizard } from './components/SetupWizard';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import { Toasts, type ToastItem, type ToastType } from './components/Toasts';
@@ -69,6 +70,12 @@ export default function App() {
   const postsReqRef = useRef(0);
 
   const [addCommunityOpen, setAddCommunityOpen] = useState(false);
+  const [setupStep, setSetupStep] = useState<number | null>(null);
+  const [startWithVk, setStartWithVk] = useState(false);
+  function finishSetup() {
+    setSetupStep(null);
+    try { localStorage.setItem('genpanel:setup', 'done'); } catch { /* Хранилище недоступно */ }
+  }
   const [tokenCommunity, setTokenCommunity] = useState<Community | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [workflowModal, setWorkflowModal] = useState<WorkflowModalState>(null);
@@ -126,6 +133,11 @@ export default function App() {
       const restoredPost = last.postId ? loadedPosts.find((post) => post.id === last.postId) : undefined;
 
       setSettings(data.settings);
+      if (!data.communities.length) {
+        try {
+          if (!localStorage.getItem('genpanel:setup')) setSetupStep(0);
+        } catch { setSetupStep(0); }
+      }
       setCommunities(data.communities);
       setWorkflows(data.workflows);
       setDemoCommunity(data.demoCommunity);
@@ -289,6 +301,8 @@ export default function App() {
   }
 
   function handleCommunityAdded(community: Community) {
+    finishSetup();
+    setStartWithVk(false);
     setAddCommunityOpen(false);
     setCommunities((prev) => [...prev.filter((item) => item.id !== community.id), community]);
     setSelectedCommunityId(community.id);
@@ -331,6 +345,7 @@ export default function App() {
     setDemoStarting(true);
     try {
       const result = await api.startDemo();
+      finishSetup();
       setSettings(result.settings);
       setCommunities((prev) => {
         const exists = prev.some((item) => item.id === result.community.id);
@@ -374,6 +389,7 @@ export default function App() {
 
   const handleDemoStarted = useCallback(
     (next: PublicSettings, community: Community) => {
+      finishSetup();
       setSettings(next);
       setDemoCommunity(community);
       setCommunities((prev) =>
@@ -518,6 +534,7 @@ export default function App() {
             />
           ) : !selectedCommunity ? (
             <Onboarding
+              onSetup={() => setSetupStep(0)}
               demoMode={settings.demoMode}
               demoCommunityExists={Boolean(demoCommunity)}
               demoLoading={demoStarting}
@@ -646,12 +663,20 @@ export default function App() {
         </div>
       </main>
 
+      {setupStep !== null && !settingsOpen && !workflowModal && !addCommunityOpen && (
+        <SetupWizard step={setupStep} changeStep={setSetupStep} settings={settings} workflows={workflows}
+          close={finishSetup} configure={() => setSettingsOpen(true)} upload={() => setWorkflowModal({ mode: 'add' })}
+          add={vk => { setStartWithVk(vk); setAddCommunityOpen(true); }}
+          demo={() => void startDemo()} busy={demoStarting} />
+      )}
       {addCommunityOpen ? (
-        <CommunityAccessModal onClose={() => setAddCommunityOpen(false)} onSaved={handleCommunityAdded} />
+        <CommunityAccessModal communities={communities} startWithVk={startWithVk}
+          onClose={() => { setAddCommunityOpen(false); setStartWithVk(false); }} onSaved={handleCommunityAdded} />
       ) : null}
       {tokenCommunity ? (
         <CommunityAccessModal
           existing={tokenCommunity}
+          communities={communities}
           onClose={() => setTokenCommunity(null)}
           onSaved={(community) => {
             setCommunities((prev) => prev.map((item) => item.id === community.id ? community : item));

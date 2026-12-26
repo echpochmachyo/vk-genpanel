@@ -9,7 +9,7 @@ import { colorFromString, newId, normalizeCommunityQuery } from '../lib/text.js'
 import { cancelJobsForCommunity } from '../services/imageJobs.js';
 import { MAX_SYSTEM_PROMPT_LENGTH } from '../services/settings.js';
 import { verifyVkCommunity } from '../services/vk.js';
-import { exchangeVkId, startVkId, vkIdProof } from '../services/vkId.js';
+import { discoverGroups, exchangeVkId, finishSelection, selectedToken, startVkId, vkIdProof } from '../services/vkId.js';
 import {
   createCommunity,
   deleteCommunity,
@@ -35,7 +35,17 @@ communitiesRouter.post('/vk-id/start', (_req, res) => {
   res.set('Cache-Control', 'no-store').json(startVkId());
 });
 
-const credential = z.union([z.string().trim().min(1, 'Укажите пользовательский токен VK.').max(2000), vkIdProof]);
+communitiesRouter.post('/vk-id/groups', asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store').json(await discoverGroups(parseBody(vkIdProof, req)));
+}));
+
+const credential = z.union([z.string().trim().min(1, 'Укажите пользовательский токен VK.').max(2000), vkIdProof,
+  z.object({ selection: z.string().length(43) })]);
+
+async function resolveToken(key: z.infer<typeof credential>, target: string) {
+  if (typeof key === 'string') return key;
+  return 'selection' in key ? selectedToken(key.selection, Number(target)) : exchangeVkId(key);
+}
 const tokenSchema = z.object({
   token: credential,
   query: z.string().trim().max(300).optional(),
@@ -61,7 +71,7 @@ communitiesRouter.post(
       }
     }
 
-    const token = typeof body.token === 'object' ? await exchangeVkId(body.token) : body.token;
+    const token = body.token && await resolveToken(body.token, normalizedQuery);
     if (!token) {
       const screenName = numericGroupId ? '' : normalizedQuery;
       if (screenName && listCommunities().some((item) => item.screenName.toLowerCase() === screenName.toLowerCase())) {
@@ -77,6 +87,9 @@ communitiesRouter.post(
       return;
     }
     const info = await verifyVkCommunity(token, normalizedQuery, { checkPublishing: true });
+    if (typeof body.token === 'object' && 'selection' in body.token && info.id !== Number(normalizedQuery)) {
+      throw new AppError(400, 'VK_TOKEN_MISMATCH', 'VK вернул другой ID сообщества.');
+    }
 
     // Короткое имя могло привести к уже добавленному сообществу — проверяем ещё раз по ID.
     const duplicate = getCommunityByVkGroupId(info.id);
@@ -84,6 +97,7 @@ communitiesRouter.post(
       throw new AppError(409, 'COMMUNITY_EXISTS', `Сообщество «${duplicate.name}» уже добавлено в панель.`);
     }
 
+    if (typeof body.token === 'object' && 'selection' in body.token) finishSelection(body.token.selection, info.id);
     const community = createCommunity({
       id: newId(),
       name: info.name,
@@ -112,13 +126,14 @@ communitiesRouter.put(
     const { token: key, query } = parseBody(tokenSchema, req);
     const target = existing.vkGroupId > 0 ? String(existing.vkGroupId) : normalizeCommunityQuery(query || existing.screenName).query;
     if (!target) throw new AppError(400, 'VALIDATION_ERROR', 'Укажите адрес паблика VK.');
-    const token = typeof key === 'string' ? key : await exchangeVkId(key);
+    const token = await resolveToken(key, target);
     const info = await verifyVkCommunity(token, target, { checkPublishing: true });
-    if (existing.vkGroupId > 0 && info.id !== existing.vkGroupId) {
+    if ((existing.vkGroupId > 0 || (typeof key === 'object' && 'selection' in key)) && info.id !== Number(target)) {
       throw new AppError(400, 'VK_TOKEN_MISMATCH', 'VK вернул другой ID сообщества. Проверьте выбранный паблик.');
     }
     const duplicate = getCommunityByVkGroupId(info.id);
     if (duplicate && duplicate.id !== id) throw new AppError(409, 'COMMUNITY_EXISTS', 'Этот паблик VK уже подключён.');
+    if (typeof key === 'object' && 'selection' in key) finishSelection(key.selection, info.id);
     const community = updateCommunityToken(id, encryptSecret(token, getAppSecret()), secretHint(token), info);
     if (!community) throw new AppError(404, 'COMMUNITY_NOT_FOUND', 'Сообщество не найдено.');
     res.json({ community });

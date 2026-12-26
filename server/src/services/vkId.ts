@@ -1,11 +1,39 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { AppError } from '../errors.js';
+import { listManagedGroups } from './vk.js';
 
 const client_id = '54993728';
 const redirect_uri = 'https://echpochmachyo.github.io/vk-genpanel/auth/vk/callback/';
 const random = () => randomBytes(32).toString('base64url');
 const pending = new Map<string, { state: string; verifier: string; expires: number }>();
+const selections = new Map<string, { token: string; ids: Set<number>; expires: number }>();
+
+export async function discoverGroups(proof: z.infer<typeof vkIdProof>) {
+  const token = await exchangeVkId(proof);
+  const groups = await listManagedGroups(token);
+  if (!groups.length) return { groups, selection: null };
+  if (selections.size >= 100) throw new AppError(429, 'VK_BUSY', 'Повторите вход через пять минут.');
+  const selection = random();
+  selections.set(selection, { token, ids: new Set(groups.map(g => g.id)), expires: Date.now() + 300_000 });
+  setTimeout(() => selections.delete(selection), 300_000).unref();
+  return { selection, groups };
+}
+
+export function selectedToken(selection: string, id: number) {
+  const session = selections.get(selection);
+  if (!session || session.expires <= Date.now()) {
+    throw new AppError(400, 'VK_SESSION', 'Срок выбора паблика истёк. Повторите вход через VK ID.');
+  }
+  if (!session.ids.has(id)) throw new AppError(403, 'VK_GROUP_DENIED', 'Выберите паблик из списка VK ID.');
+  return session.token;
+}
+
+export function finishSelection(selection: string, id: number) {
+  // Пока VK проверял права, другой запрос мог уже завершить выбор.
+  selectedToken(selection, id);
+  selections.delete(selection);
+}
 
 export function startVkId() {
   const now = Date.now();
