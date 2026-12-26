@@ -1648,60 +1648,6 @@ code {
   color: var(--muted);
 }
 
-.help-accordion {
-  border-radius: 13px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.025);
-  overflow: hidden;
-}
-
-.help-accordion__toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 0;
-  background: transparent;
-  color: var(--text-soft);
-  font-size: 13.5px;
-  font-weight: 600;
-  text-align: left;
-}
-
-.help-accordion__toggle:hover {
-  background: rgba(255, 255, 255, 0.035);
-  color: #fff;
-}
-
-.help-accordion__toggle svg {
-  flex: none;
-  color: var(--muted);
-  transition: transform 0.2s ease;
-}
-
-.help-accordion__list {
-  margin: 0;
-  padding: 2px 18px 15px 34px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--muted);
-}
-
-.help-accordion__list li::marker {
-  color: #a99fff;
-  font-weight: 700;
-}
-
-.help-accordion__list strong {
-  color: var(--text-soft);
-  font-weight: 620;
-}
-
 /* ==========================================================================
    Модальные окна и тосты
    ========================================================================== */

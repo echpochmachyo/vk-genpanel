@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ChevronDown, Eye, EyeOff, KeyRound, ShieldCheck, UserPlus } from 'lucide-react';
+import { KeyRound, ShieldCheck, UserPlus } from 'lucide-react';
 import { api, errorMessage } from '../api';
 import { loginVkId } from '../vkId';
 import type { Community } from '../types';
@@ -17,13 +17,10 @@ export function CommunityAccessModal({ existing, onClose, onSaved }: CommunityAc
   const [name, setName] = useState('');
   const [withToken, setWithToken] = useState(Boolean(existing));
   const needsQuery = !existing || existing.vkGroupId <= 0;
-  const [token, setToken] = useState('');
-  const [showToken, setShowToken] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function save(useVkId = false) {
+  async function save() {
     if (loading) return;
     setError(null);
     if (!withToken && !name.trim() && !query.trim()) {
@@ -34,16 +31,13 @@ export function CommunityAccessModal({ existing, onClose, onSaved }: CommunityAc
       setError('Укажите ID, короткое имя или ссылку на сообщество.');
       return;
     }
-    if (withToken && !useVkId && !token.trim()) {
-      setError('Вставьте пользовательский токен VK.');
-      return;
-    }
     setLoading(true);
     try {
-      const key = useVkId ? await loginVkId() : token.trim();
       const { community } = existing
-        ? await api.updateCommunityToken(existing.id, key, needsQuery ? query.trim() : undefined)
-        : await api.createCommunity({ query: query.trim(), token: withToken ? key : undefined, name: withToken ? undefined : name.trim() });
+        ? await api.updateCommunityToken(existing.id, await loginVkId(), needsQuery ? query.trim() : undefined)
+        : await api.createCommunity(withToken
+          ? { query: query.trim(), token: await loginVkId() }
+          : { query: query.trim(), name: name.trim() });
       onSaved(community);
     } catch (err) {
       setError(errorMessage(err));
@@ -54,8 +48,8 @@ export function CommunityAccessModal({ existing, onClose, onSaved }: CommunityAc
 
   return (
     <Modal
-      title={existing ? (existing.tokenHint ? 'Изменить ключ VK' : 'Подключить VK') : 'Добавить паблик'}
-      subtitle={existing ? existing.name : 'Для ручной публикации ключ VK не нужен. Его можно подключить позже.'}
+      title={existing ? (existing.tokenHint ? 'Обновить подключение VK ID' : 'Подключить VK ID') : 'Добавить паблик'}
+      subtitle={existing ? existing.name : 'Для ручной публикации вход через VK ID не нужен. Подключить паблик можно позже.'}
       icon={existing ? <KeyRound size={20} /> : <UserPlus size={20} />}
       onClose={loading ? () => undefined : onClose}
       size="md"
@@ -66,7 +60,7 @@ export function CommunityAccessModal({ existing, onClose, onSaved }: CommunityAc
           </button>
           <button type="submit" form="add-community-form" className="btn btn--primary" disabled={loading}>
             {loading ? <Spinner size={16} /> : <ShieldCheck size={16} />}
-            {loading ? (withToken ? 'Проверяем…' : 'Создаём…') : !withToken ? 'Создать паблик' : existing ? 'Проверить и сохранить' : 'Проверить и добавить'}
+            {loading ? (withToken ? 'Проверяем…' : 'Создаём…') : !withToken ? 'Создать паблик' : 'Войти через VK ID'}
           </button>
         </>
       }
@@ -88,7 +82,7 @@ export function CommunityAccessModal({ existing, onClose, onSaved }: CommunityAc
         )}
         {existing?.tokenHint && (
           <div className="field__hint">
-            Текущий ключ: {existing.tokenHint}. Заменим его только после проверки нового ключа через VK API.
+            Паблик уже подключён. Текущий доступ сохранится до успешной проверки нового входа.
           </div>
         )}
         {needsQuery && (
@@ -112,66 +106,10 @@ export function CommunityAccessModal({ existing, onClose, onSaved }: CommunityAc
         )}
 
         {withToken && (
-          <>
-            <div className="field">
-              <button type="button" className="btn btn--primary" disabled={loading} onClick={() => void save(true)}>
-                Войти через VK ID и подключить паблик
-              </button>
-              <span className="field__hint">После входа панель проверит доступ к паблику и сохранит ключ. Можно также ввести токен вручную.</span>
-            </div>
-            <div className="field">
-              <label className="field__label" htmlFor="community-token">
-                {existing ? 'Новый пользовательский токен VK' : 'Пользовательский токен VK'}
-              </label>
-              <div className="input-with-action">
-                <KeyRound size={16} className="input-with-action__icon" />
-                <input
-                  id="community-token"
-                  autoFocus={!needsQuery}
-                  maxLength={2000}
-                  className="input input--with-icon input--with-button"
-                  type={showToken ? 'text' : 'password'}
-                  value={token}
-                  onChange={(event) => setToken(event.target.value)}
-                  placeholder="vk1.a.…"
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={loading}
-                />
-                <button
-                  type="button"
-                  className="input-with-action__btn"
-                  onClick={() => setShowToken((value) => !value)}
-                  aria-label={showToken ? 'Скрыть ключ' : 'Показать ключ'}
-                  title={showToken ? 'Скрыть ключ' : 'Показать ключ'}
-                >
-                  {showToken ? <EyeOff size={17} /> : <Eye size={17} />}
-                </button>
-              </div>
-              <span className="field__hint">
-                Нужен токен редактора или администратора с правами wall и photos. Ключ из настроек сообщества для публикации с фото не подходит.
-              </span>
-            </div>
-
-            <div className="help-accordion">
-              <button
-                type="button"
-                className="help-accordion__toggle"
-                onClick={() => setHelpOpen((value) => !value)}
-                aria-expanded={helpOpen}
-              >
-                <span>Какой токен нужен для публикации?</span>
-                <ChevronDown size={17} className={helpOpen ? 'rotate-180' : undefined} />
-              </button>
-              {helpOpen ? (
-                <ol className="help-accordion__list">
-                  <li>Войдите в VK под учётной записью редактора или администратора этого паблика.</li>
-                  <li>Получите пользовательский токен через OAuth приложения VK с доступом к стене и фотографиям.</li>
-                  <li>Вставьте только токен. Панель проверит доступ к загрузке фото без публикации и сохранит токен в зашифрованном виде.</li>
-                </ol>
-              ) : null}
-            </div>
-          </>
+          <p className="field__hint">
+            Войдите через VK ID как редактор или администратор паблика. Панель проверит доступ
+            к загрузке фотографий и сохранит подключение без тестовой публикации.
+          </p>
         )}
         {error ? (
           <Callout tone="error">

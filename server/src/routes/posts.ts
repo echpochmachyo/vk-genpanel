@@ -413,7 +413,7 @@ postsRouter.post(
     const settings = getResolvedSettings();
     ensureDemoCommunityAvailable(community, settings.demoMode);
     if (!settings.demoMode && (!community.tokenEncrypted || community.vkGroupId <= 0)) {
-      throw new AppError(400, 'VK_TOKEN_REQUIRED', 'Выберите ручную публикацию или подключите токен VK для автоматической отправки.');
+      throw new AppError(400, 'VK_TOKEN_REQUIRED', 'Выберите ручную публикацию или войдите через VK ID для автоматической отправки.');
     }
 
     const postText = (body.postText ?? post.postText).trim();
@@ -461,7 +461,7 @@ postsRouter.post(
         throw new AppError(
           400,
           'VK_TOKEN_DECRYPT_FAILED',
-          'Не удалось расшифровать токен VK. Введите его заново через значок ключа рядом с названием паблика.',
+          'Не удалось расшифровать токен VK. Повторите вход через VK ID, нажав значок ключа рядом с названием паблика.',
         );
       }
 

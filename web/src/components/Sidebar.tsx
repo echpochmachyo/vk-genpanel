@@ -91,8 +91,8 @@ export function Sidebar({
                     <button
                       type="button"
                       className="community-item__key"
-                      title={community.tokenHint ? 'Изменить ключ VK' : 'Подключить VK'}
-                      aria-label={`Изменить ключ VK для паблика ${community.name}`}
+                      title={community.tokenHint ? 'Обновить подключение VK ID' : 'Подключить VK ID'}
+                      aria-label={`Настроить VK ID для паблика ${community.name}`}
                       onClick={() => onChangeToken(community)}
                     >
                       <KeyRound size={15} />
